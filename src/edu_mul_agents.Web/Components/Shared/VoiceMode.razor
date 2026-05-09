@@ -1,0 +1,333 @@
+@*
+    VoiceMode Component - Live voice interaction with Azure OpenAI Realtime
+    
+    Features:
+    - Message history with auto-scroll (ChatGPT-style)
+    - Streaming text with blinking cursor
+    - Markdown rendering for AI responses
+    - Responsive design (mobile/tablet/desktop/wide)
+    
+    Responsive breakpoints (Bootstrap 5):
+    - xs (<576px): Mobile - full width, 50vh height, larger touch targets
+    - md (≥768px): Tablet - 42rem max, 28rem height
+    - lg (≥992px): Desktop - 48rem max
+    - xxl (≥1400px): Wide - 56rem max, 32rem height
+    
+    Code-behind: VoiceMode.razor.cs
+    JS module: wwwroot/js/voiceRealtime.js
+*@
+
+@implements IAsyncDisposable
+
+@* Component CSS: blinking cursor + responsive styles *@
+<style>
+    /* ===== Blinking cursor for streaming text ===== */
+    .typing-cursor {
+        display: inline-block;
+        width: 2px;
+        height: 1em;
+        background: currentColor;
+        margin-left: 2px;
+        animation: blink 1s infinite;
+        vertical-align: text-bottom;
+    }
+    @@keyframes blink {
+        0%, 50% { opacity: 1; }
+        51%, 100% { opacity: 0; }
+    }
+    
+    /* ===== Markdown content styling ===== */
+    .markdown-content p { margin-bottom: 0.5rem; }
+    .markdown-content p:last-child { margin-bottom: 0; }
+    .markdown-content ul, .markdown-content ol { margin-bottom: 0.5rem; padding-left: 1.25rem; }
+    .markdown-content code { background: rgba(0,0,0,0.05); padding: 0.125rem 0.25rem; border-radius: 0.25rem; font-size: 0.875em; }
+    
+    /* ===== VoiceMode Fullscreen Layout (All Devices) ===== */
+    /* Transcript takes full available height, no box styling */
+    /* See: histories/2026-01-11-journey.md Part 6 */
+    
+    /* Main container: fill parent height, enable vertical flex */
+    .voice-container {
+        padding: 0;
+        background: var(--chat-bg, #fff);
+        height: 100%;
+        display: flex;
+        flex-direction: column;
+    }
+    
+    /* Flex wrapper: grow to fill, but allow shrink for scroll */
+    .voice-content {
+        flex: 1;
+        min-height: 0; /* CRITICAL: enable flexbox shrink for scroll */
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+    }
+    
+    /* Agent card: show status at top - visible on all devices */
+    /* See: histories/2026-01-12-journey.md - VoiceMode Status UX */
+    .agent-card { display: flex; }
+    .transcript-header { display: none; }
+    
+    /* Transcript box: fills remaining space, scrollable */
+    .transcript-box {
+        width: 100%;
+        flex: 1;
+        min-height: 0; /* CRITICAL: allow shrink */
+        margin: 0;
+        background: transparent;
+        border: none !important;
+        box-shadow: none !important;
+        border-radius: 0;
+        display: flex;
+        flex-direction: column;
+    }
+    
+    /* Messages container: scrollable area */
+    .transcript-messages {
+        flex: 1;
+        min-height: 0; /* CRITICAL: allow shrink */
+        overflow-y: auto;
+        padding: 0.5rem;
+    }
+    
+    /* ===== Responsive: Agent avatar ===== */
+    .agent-avatar {
+        width: 3rem;
+        height: 3rem;
+    }
+    @@media (min-width: 992px) {
+        .agent-avatar {
+            width: 4rem;
+            height: 4rem;
+        }
+    }
+    .agent-avatar .bi { font-size: 1.5rem; }
+    @@media (min-width: 992px) {
+        .agent-avatar .bi { font-size: 1.75rem; }
+    }
+    
+    /* ===== Responsive: Control buttons (touch-friendly on mobile) ===== */
+    .control-btn {
+        width: 3rem; /* 48px - minimum touch target */
+        height: 3rem;
+    }
+    @@media (min-width: 768px) {
+        .control-btn {
+            width: 2.5rem;
+            height: 2.5rem;
+        }
+    }
+    
+    .end-call-btn {
+        width: 7rem;
+        height: 4rem;
+    }
+    @@media (min-width: 768px) {
+        .end-call-btn {
+            width: 6rem;
+            height: 3.5rem;
+        }
+    }
+    
+    /* ===== Responsive: Message bubbles ===== */
+    .message-bubble {
+        max-width: 95%; /* Almost full width on mobile */
+        word-break: break-word;
+    }
+    @@media (min-width: 768px) {
+        .message-bubble {
+            max-width: min(85%, 28rem);
+        }
+    }
+    @@media (min-width: 1400px) {
+        .message-bubble {
+            max-width: min(80%, 36rem);
+        }
+    }
+</style>
+
+<div class="voice-container">
+    @* Voice content wrapper: centered layout for agent card *@
+    <div class="voice-content d-flex flex-column align-items-center">
+        
+        @* Agent Card - centered, hidden via CSS on all devices *@
+        <div class="agent-card d-flex align-items-center gap-2 gap-md-3 mb-2 mt-2">
+            <div class="position-relative">
+                <div class="agent-avatar rounded-circle border border-3 border-white shadow overflow-hidden bg-primary bg-opacity-25">
+                    <div class="w-100 h-100 d-flex align-items-center justify-content-center">
+                        <span class="bi bi-headset text-primary"></span>
+                    </div>
+                </div>
+                @* Status indicator - 3 states: gray (ready), yellow (connecting), green (connected) *@
+                <div class="position-absolute bottom-0 end-0 @(_isConnected ? "bg-success" : _isConnecting ? "bg-warning" : "bg-secondary") border border-2 border-white rounded-circle" 
+                     style="width: 0.875rem; height: 0.875rem;"></div>
+            </div>
+            <div>
+                <p class="text-secondary small mb-0">@_statusText</p>
+            </div>
+        </div>
+
+        @* Live Transcript Box - responsive *@
+        <div class="transcript-box bg-white rounded-4 shadow border d-flex flex-column">
+            @* Header - hidden on mobile *@
+            <div class="transcript-header d-flex align-items-center justify-content-between p-2 p-md-3 border-bottom">
+                <span class="text-uppercase fw-bold text-secondary" style="font-size: 0.65rem; letter-spacing: 0.1em;">
+                    Live Transcript
+                </span>
+                <span class="badge bg-light text-secondary small">
+                    @_messageHistory.Count
+                </span>
+            </div>
+            
+            @* Scrollable message container with min-height:0 for flex scroll *@
+            <div class="transcript-messages" @ref="_transcriptContainer">
+                @if (_messageHistory.Count == 0 && !_isStreaming)
+                {
+                    @* Placeholder *@
+                    <div class="text-center text-muted py-4 py-md-5">
+                        <span class="bi bi-mic-fill d-block mb-2" style="font-size: 1.5rem; opacity: 0.3;"></span>
+                        <p class="small mb-0 fst-italic">Bắt đầu nói...</p>
+                    </div>
+                }
+                else
+                {
+                    @* Message history *@
+                    @foreach (var msg in _messageHistory)
+                    {
+                        @if (msg.IsUser)
+                        {
+                            @* User message - dark bubble, right aligned *@
+                            <div class="d-flex gap-2 mb-2 mb-md-3 justify-content-end">
+                                <div class="message-bubble p-2 p-md-3 rounded-3 rounded-end-0" 
+                                     style="background: var(--user-bubble); color: var(--user-bubble-text);">
+                                    <p class="small mb-0 lh-base">@msg.Text</p>
+                                </div>
+                                <div class="rounded-circle flex-shrink-0 d-flex align-items-center justify-content-center" 
+                                     style="width: 1.5rem; height: 1.5rem; background: var(--user-bubble);">
+                                    <span class="bi bi-person-fill" style="font-size: 0.75rem; color: var(--user-bubble-text);"></span>
+                                </div>
+                            </div>
+                        }
+                        else
+                        {
+                            @* AI message - check if placeholder or formatted *@
+                            <div class="d-flex gap-2 mb-2 mb-md-3">
+                                <div class="rounded-circle flex-shrink-0 d-flex align-items-center justify-content-center" 
+                                     style="width: 1.5rem; height: 1.5rem; background: var(--ai-bubble); border: 1px solid #e5e5e5;">
+                                    <span class="bi bi-robot" style="font-size: 0.75rem; color: var(--text-secondary);"></span>
+                                </div>
+                                @if (msg.IsPending)
+                                {
+                                    @* Placeholder - show loading indicator *@
+                                    <div class="message-bubble p-2 p-md-3 rounded-3 rounded-start-0" 
+                                         style="background: var(--ai-bubble);">
+                                        <div class="d-flex align-items-center gap-2">
+                                            <div class="spinner-border spinner-border-sm text-secondary" role="status" style="width: 0.875rem; height: 0.875rem;">
+                                                <span class="visually-hidden">Formatting...</span>
+                                            </div>
+                                            <span class="text-secondary small">Đang định dạng...</span>
+                                        </div>
+                                    </div>
+                                }
+                                else
+                                {
+                                    @* Formatted content - show markdown *@
+                                    <div class="message-bubble p-2 p-md-3 rounded-3 rounded-start-0 markdown-content" 
+                                         style="background: var(--ai-bubble); color: var(--ai-bubble-text);">
+                                        @RenderMarkdown(msg.Text)
+                                    </div>
+                                }
+                            </div>
+                        }
+                    }
+                    
+                    @* Streaming message *@
+                    @if (_isStreaming)
+                    {
+                        <div class="d-flex gap-2 mb-2 mb-md-3">
+                            <div class="rounded-circle bg-primary flex-shrink-0 d-flex align-items-center justify-content-center" 
+                                 style="width: 1.5rem; height: 1.5rem;">
+                                <span class="bi bi-robot text-white" style="font-size: 0.75rem;"></span>
+                            </div>
+                            <div class="message-bubble bg-light p-2 p-md-3 rounded-3 rounded-start-0">
+                                <p class="text-secondary small mb-0 lh-base">
+                                    @_streamingText.ToString()<span class="typing-cursor"></span>
+                                </p>
+                            </div>
+                        </div>
+                    }
+                }
+            </div>
+        </div>
+    </div>
+
+    @* Bottom Control Bar - consistent sticky position regardless of state *@
+    @* See: histories/2026-01-12-journey.md - VoiceMode Manual Start *@
+    <div class="position-sticky bottom-0 w-100 bg-white bg-opacity-90 border-top py-2 py-md-3 px-2 px-md-3"
+         style="backdrop-filter: blur(10px); z-index: 40;">
+        @if (!_isConnected)
+        {
+            @* Not started or connecting - show Start button *@
+            @* Privacy: Mic is NOT captured until user clicks *@
+            <div class="d-flex justify-content-center py-2">
+                <button class="btn btn-dark btn-lg rounded-pill px-5 py-3" 
+                        @onclick="StartVoiceSession"
+                        disabled="@_isConnecting">
+                    @if (_isConnecting)
+                    {
+                        @* Loading state - spinner + text shows connection in progress *@
+                        <span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>
+                        <text>Đang kết nối...</text>
+                    }
+                    else
+                    {
+                        <i class="bi bi-mic-fill me-2"></i>
+                        <text>Bắt đầu Chế độ Giọng nói</text>
+                    }
+                </button>
+            </div>
+        }
+        else
+        {
+            @* Connected - show Mute, End, Keypad buttons *@
+            <div class="d-flex align-items-end justify-content-center gap-3 gap-md-4" style="max-width: 28rem; margin: 0 auto;">
+                
+                @* Mute Button *@
+                <div class="d-flex flex-column align-items-center gap-1">
+                    <button class="control-btn btn @(_isMuted ? "btn-danger" : "btn-light") rounded-circle d-flex align-items-center justify-content-center shadow-sm"
+                            title="@(_isMuted ? "Bật micro" : "Tắt micro")"
+                            aria-label="@(_isMuted ? "Bật micro" : "Tắt micro")"
+                            @onclick="ToggleMuteAsync">
+                        <span class="bi @(_isMuted ? "bi-mic-mute-fill text-white" : "bi-mic-fill text-secondary")" style="font-size: 1.25rem;"></span>
+                    </button>
+                    <span class="@(_isMuted ? "text-danger" : "text-secondary") small fw-medium d-none d-md-block">
+                        @(_isMuted ? "Bật" : "Tắt")
+                    </span>
+                </div>
+
+                @* End Call Button *@
+                <div class="d-flex flex-column align-items-center gap-1 position-relative" style="bottom: 0.25rem;">
+                    <button class="end-call-btn btn btn-danger rounded-pill d-flex align-items-center justify-content-center shadow-lg"
+                            title="Kết thúc cuộc gọi"
+                            aria-label="Kết thúc cuộc gọi"
+                            @onclick="EndVoiceSession">
+                        <span class="bi bi-telephone-x-fill text-white" style="font-size: 1.75rem;"></span>
+                    </button>
+                    <span class="text-danger small fw-bold text-uppercase">Kết thúc</span>
+                </div>
+
+                @* Keypad Button (disabled placeholder) *@
+                <div class="d-flex flex-column align-items-center gap-1">
+                    <button class="control-btn btn btn-light rounded-circle d-flex align-items-center justify-content-center shadow-sm"
+                            title="Mở bàn phím"
+                            aria-label="Mở bàn phím"
+                            disabled>
+                        <span class="bi bi-grid-3x3-gap-fill text-secondary" style="font-size: 1.25rem;"></span>
+                    </button>
+                    <span class="text-secondary small fw-medium d-none d-md-block">Bàn phím</span>
+                </div>
+            </div>
+        }
+    </div>
+</div>

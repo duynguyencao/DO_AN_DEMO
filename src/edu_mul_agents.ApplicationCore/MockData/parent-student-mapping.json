@@ -1,0 +1,24 @@
+{
+  "mappings": [
+    {
+      "parentUserId": "f181ce98-e203-4e42-949a-aea28664f0f6",
+      "studentIds": [
+        "3a096127-f936-4c81-98c4-25ffa93fcd1d"
+      ]
+    },
+    {
+      "parentUserId": "324d739f-cbc0-4d07-88b8-6b98bc78e2a9",
+      "studentIds": [
+        "114e7943-144c-48d5-979c-fd8e5889580b",
+        "10ffb94c-5ef0-45c3-a8c3-9715dc04b04e"
+      ]
+    },
+    {
+      "parentUserId": "e6d3961d-9620-4f42-85aa-0be25b7f1fbe",
+      "studentIds": [
+        "018b7c05-8dca-4c86-99be-8e6fba5fad24",
+        "991b6a03-1e0d-41f5-a74a-1df9ae62d7db"
+      ]
+    }
+  ]
+}

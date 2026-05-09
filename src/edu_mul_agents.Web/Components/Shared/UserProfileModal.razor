@@ -1,0 +1,121 @@
+@using edu_mul_agents.ApplicationCore.Models
+
+@if (IsVisible && User != null)
+{
+    @* Modal backdrop *@
+    <div class="modal-backdrop fade show" @onclick="Close"></div>
+    
+    @* Modal dialog *@
+    <div class="modal fade show d-block" tabindex="-1" role="dialog">
+        <div class="modal-dialog modal-dialog-centered" role="document">
+            <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
+                
+                @* Modal header with monochrome theme *@
+                <div class="modal-header border-0 text-white py-4" 
+                     style="background-color: var(--sidebar-bg, #212121);">
+                    <div class="d-flex align-items-center gap-3">
+                        @* Avatar *@
+                        <div class="rounded-circle bg-white bg-opacity-25 d-flex align-items-center justify-content-center"
+                             style="width: 56px; height: 56px;">
+                            <span class="text-white fs-4 fw-bold">@GetInitials(User.DisplayName)</span>
+                        </div>
+                        <div>
+                            <h5 class="modal-title mb-1 fw-bold">@User.DisplayName</h5>
+                            <p class="mb-0 opacity-75 small">@User.Email</p>
+                        </div>
+                    </div>
+                    <button type="button" class="btn-close btn-close-white" @onclick="Close"></button>
+                </div>
+                
+                @* Modal body *@
+                <div class="modal-body p-4">
+                    <div class="row g-3">
+                        <div class="col-12">
+                            <div class="bg-light rounded-3 p-3">
+                                <div class="text-secondary small mb-1">Họ và tên</div>
+                                <div class="fw-medium">@User.DisplayName</div>
+                            </div>
+                        </div>
+                        
+                        <div class="col-12">
+                            <div class="bg-light rounded-3 p-3">
+                                <div class="text-secondary small mb-1">Email</div>
+                                <div class="fw-medium">@(string.IsNullOrEmpty(User.Email) ? "—" : User.Email)</div>
+                            </div>
+                        </div>
+
+                        @if (!string.IsNullOrEmpty(User.JobTitle))
+                        {
+                            <div class="col-md-6">
+                                <div class="bg-light rounded-3 p-3">
+                                    <div class="text-secondary small mb-1">Chức danh</div>
+                                    <div class="fw-medium">@User.JobTitle</div>
+                                </div>
+                            </div>
+                        }
+
+                        @if (!string.IsNullOrEmpty(User.Department))
+                        {
+                            <div class="col-md-6">
+                                <div class="bg-light rounded-3 p-3">
+                                    <div class="text-secondary small mb-1">Phòng ban</div>
+                                    <div class="fw-medium">@User.Department</div>
+                                </div>
+                            </div>
+                        }
+
+                        @if (!string.IsNullOrEmpty(User.MobilePhone))
+                        {
+                            <div class="col-md-6">
+                                <div class="bg-light rounded-3 p-3">
+                                    <div class="text-secondary small mb-1">Điện thoại</div>
+                                    <div class="fw-medium">@User.MobilePhone</div>
+                                </div>
+                            </div>
+                        }
+
+                        @if (!string.IsNullOrEmpty(User.OfficeLocation))
+                        {
+                            <div class="col-md-6">
+                                <div class="bg-light rounded-3 p-3">
+                                    <div class="text-secondary small mb-1">Văn phòng</div>
+                                    <div class="fw-medium">@User.OfficeLocation</div>
+                                </div>
+                            </div>
+                        }
+                    </div>
+                </div>
+                
+                @* Modal footer *@
+                <div class="modal-footer border-0 bg-light">
+                    <button type="button" class="btn btn-outline-secondary" @onclick="Close">Đóng</button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter]
+    public UserProfile? User { get; set; }
+    
+    [Parameter]
+    public bool IsVisible { get; set; }
+    
+    [Parameter]
+    public EventCallback OnClose { get; set; }
+    
+    private Task Close()
+    {
+        return OnClose.InvokeAsync();
+    }
+    
+    private string GetInitials(string? name)
+    {
+        if (string.IsNullOrEmpty(name)) return "?";
+        var parts = name.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length >= 2) return $"{parts[0][0]}{parts[1][0]}".ToUpper();
+        if (parts.Length == 1) return parts[0][0].ToString().ToUpper();
+        return "?";
+    }
+}

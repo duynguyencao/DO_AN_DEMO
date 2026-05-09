@@ -1,0 +1,343 @@
+@using edu_mul_agents.ApplicationCore.Interfaces
+@using edu_mul_agents.ApplicationCore.Models
+@inject ICurrentUserService CurrentUserService
+
+<AuthorizeView>
+    <Authorized>
+        <div class="dropdown">
+            <button class="btn btn-link text-dark text-decoration-none dropdown-toggle p-0" 
+                    type="button" 
+                    id="userDropdown" 
+                    data-bs-toggle="dropdown" 
+                    aria-expanded="false">
+                <i class="bi bi-person-circle me-1"></i>
+                @context.User.Identity?.Name
+            </button>
+            <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="userDropdown">
+                <li>
+                    <button class="dropdown-item" type="button" @onclick="ShowUserProfile">
+                        <i class="bi bi-info-circle me-2"></i>Thông tin
+                    </button>
+                </li>
+                <li><hr class="dropdown-divider"></li>
+                <li>
+                    <a class="dropdown-item" href="/MicrosoftIdentity/Account/SignOut">
+                        <i class="bi bi-box-arrow-right me-2"></i>Đăng xuất
+                    </a>
+                </li>
+            </ul>
+        </div>
+
+        @if (showProfile && userProfile != null)
+        {
+            <div class="modal fade show d-block" tabindex="-1" style="background-color: rgba(0,0,0,0.5);" @onclick="CloseProfile">
+                <div class="modal-dialog modal-dialog-centered modal-lg" @onclick:stopPropagation="true">
+                    <div class="modal-content">
+                        <div class="modal-header">
+                            <h5 class="modal-title">
+                                <i class="bi bi-person-circle me-2"></i>Thông tin người dùng
+                            </h5>
+                            <button type="button" class="btn-close" @onclick="CloseProfile"></button>
+                        </div>
+                        <div class="modal-body">
+                            @* Core Info - Always visible *@
+                            <h6 class="text-primary border-bottom pb-2 mb-3">
+                                <i class="bi bi-person me-2"></i>Nhận dạng
+                            </h6>
+                            <div class="row mb-3">
+                                <div class="col-md-6">
+                                    <small class="text-muted d-block">Tên hiển thị</small>
+                                    <span>@userProfile.DisplayName</span>
+                                </div>
+                                <div class="col-md-6">
+                                    <small class="text-muted d-block">Email</small>
+                                    <span>@userProfile.Email</span>
+                                </div>
+                            </div>
+                            <div class="row mb-3">
+                                <div class="col-md-6">
+                                    <small class="text-muted d-block">Tên người dùng chính</small>
+                                    <span>@(userProfile.UserPrincipalName ?? "-")</span>
+                                </div>
+                                <div class="col-md-6">
+                                    <small class="text-muted d-block">ID người dùng</small>
+                                    <span class="text-break" style="font-size: 0.85em;">@userProfile.Id</span>
+                                </div>
+                            </div>
+
+                            @* Work Info *@
+                            @if (HasWorkInfo())
+                            {
+                                <h6 class="text-primary border-bottom pb-2 mb-3 mt-4">
+                                    <i class="bi bi-briefcase me-2"></i>Công việc
+                                </h6>
+                                <div class="row mb-3">
+                                    @if (!string.IsNullOrEmpty(userProfile.JobTitle))
+                                    {
+                                        <div class="col-md-6">
+                                            <small class="text-muted d-block">Chức danh</small>
+                                            <span>@userProfile.JobTitle</span>
+                                        </div>
+                                    }
+                                    @if (!string.IsNullOrEmpty(userProfile.Department))
+                                    {
+                                        <div class="col-md-6">
+                                            <small class="text-muted d-block">Phòng ban</small>
+                                            <span>@userProfile.Department</span>
+                                        </div>
+                                    }
+                                </div>
+                                <div class="row mb-3">
+                                    @if (!string.IsNullOrEmpty(userProfile.CompanyName))
+                                    {
+                                        <div class="col-md-6">
+                                            <small class="text-muted d-block">Công ty</small>
+                                            <span>@userProfile.CompanyName</span>
+                                        </div>
+                                    }
+                                    @if (!string.IsNullOrEmpty(userProfile.OfficeLocation))
+                                    {
+                                        <div class="col-md-6">
+                                            <small class="text-muted d-block">Văn phòng</small>
+                                            <span>@userProfile.OfficeLocation</span>
+                                        </div>
+                                    }
+                                </div>
+                                @if (!string.IsNullOrEmpty(userProfile.EmployeeId))
+                                {
+                                    <div class="row mb-3">
+                                        <div class="col-md-6">
+                                            <small class="text-muted d-block">ID nhân viên</small>
+                                            <span>@userProfile.EmployeeId</span>
+                                        </div>
+                                    </div>
+                                }
+                            }
+
+                            @* Expandable section *@
+                            @if (HasAdditionalInfo())
+                            {
+                                <div class="mt-4">
+                                    <button class="btn btn-link p-0 text-decoration-none" @onclick="ToggleExpand">
+                                        <i class="bi @(isExpanded ? "bi-chevron-up" : "bi-chevron-down") me-1"></i>
+                                        @(isExpanded ? "Ẩn bớt" : "Hiển thị thêm chi tiết")
+                                    </button>
+                                </div>
+
+                                @if (isExpanded)
+                                {
+                                    @* Contact Info *@
+                                    @if (HasContactInfo())
+                                    {
+                                        <h6 class="text-primary border-bottom pb-2 mb-3 mt-3">
+                                            <i class="bi bi-telephone me-2"></i>Liên hệ
+                                        </h6>
+                                        <div class="row mb-3">
+                                            @if (!string.IsNullOrEmpty(userProfile.MobilePhone))
+                                            {
+                                                <div class="col-md-6">
+                                                    <small class="text-muted d-block">Di động</small>
+                                                    <span>@userProfile.MobilePhone</span>
+                                                </div>
+                                            }
+                                            @if (!string.IsNullOrEmpty(userProfile.BusinessPhones))
+                                            {
+                                                <div class="col-md-6">
+                                                    <small class="text-muted d-block">Điện thoại cơ quan</small>
+                                                    <span>@userProfile.BusinessPhones</span>
+                                                </div>
+                                            }
+                                        </div>
+                                    }
+
+                                    @* Location Info *@
+                                    @if (HasLocationInfo())
+                                    {
+                                        <h6 class="text-primary border-bottom pb-2 mb-3 mt-3">
+                                            <i class="bi bi-geo-alt me-2"></i>Địa điểm
+                                        </h6>
+                                        <div class="row mb-3">
+                                            @if (!string.IsNullOrEmpty(userProfile.StreetAddress))
+                                            {
+                                                <div class="col-12 mb-2">
+                                                    <small class="text-muted d-block">Địa chỉ</small>
+                                                    <span>@userProfile.StreetAddress</span>
+                                                </div>
+                                            }
+                                            @if (!string.IsNullOrEmpty(userProfile.City))
+                                            {
+                                                <div class="col-md-4">
+                                                    <small class="text-muted d-block">Thành phố</small>
+                                                    <span>@userProfile.City</span>
+                                                </div>
+                                            }
+                                            @if (!string.IsNullOrEmpty(userProfile.State))
+                                            {
+                                                <div class="col-md-4">
+                                                    <small class="text-muted d-block">Tỉnh/Thành</small>
+                                                    <span>@userProfile.State</span>
+                                                </div>
+                                            }
+                                            @if (!string.IsNullOrEmpty(userProfile.PostalCode))
+                                            {
+                                                <div class="col-md-4">
+                                                    <small class="text-muted d-block">Mã bưu điện</small>
+                                                    <span>@userProfile.PostalCode</span>
+                                                </div>
+                                            }
+                                        </div>
+                                        @if (!string.IsNullOrEmpty(userProfile.Country))
+                                        {
+                                            <div class="row mb-3">
+                                                <div class="col-md-6">
+                                                    <small class="text-muted d-block">Quốc gia</small>
+                                                    <span>@userProfile.Country</span>
+                                                </div>
+                                            </div>
+                                        }
+                                    }
+
+                                    @* Preferences *@
+                                    @if (!string.IsNullOrEmpty(userProfile.PreferredLanguage))
+                                    {
+                                        <h6 class="text-primary border-bottom pb-2 mb-3 mt-3">
+                                            <i class="bi bi-gear me-2"></i>Tùy chọn
+                                        </h6>
+                                        <div class="row mb-3">
+                                            <div class="col-md-6">
+                                                <small class="text-muted d-block">Ngôn ngữ ưa thích</small>
+                                                <span>@userProfile.PreferredLanguage</span>
+                                            </div>
+                                        </div>
+                                    }
+                                }
+                            }
+                        </div>
+                        <div class="modal-footer">
+                            <button type="button" class="btn btn-secondary" @onclick="CloseProfile">Đóng</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        }
+
+        @if (isLoading)
+        {
+            <div class="modal fade show d-block" tabindex="-1" style="background-color: rgba(0,0,0,0.5);">
+                <div class="modal-dialog modal-dialog-centered">
+                    <div class="modal-content">
+                        <div class="modal-body text-center py-4">
+                            <div class="spinner-border text-primary" role="status">
+                                <span class="visually-hidden">Loading...</span>
+                            </div>
+                            <p class="mt-2 mb-0">Đang tải hồ sơ...</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        }
+
+        @if (hasError)
+        {
+            <div class="modal fade show d-block" tabindex="-1" style="background-color: rgba(0,0,0,0.5);" @onclick="CloseProfile">
+                <div class="modal-dialog modal-dialog-centered" @onclick:stopPropagation="true">
+                    <div class="modal-content">
+                        <div class="modal-header border-0">
+                            <h5 class="modal-title text-danger">
+                                <i class="bi bi-exclamation-triangle-fill me-2"></i>Lỗi
+                            </h5>
+                            <button type="button" class="btn-close" @onclick="CloseProfile"></button>
+                        </div>
+                        <div class="modal-body text-center py-4">
+                            <div class="mb-3">
+                                <i class="bi bi-cloud-slash text-muted" style="font-size: 3rem;"></i>
+                            </div>
+                            <p class="mb-0 text-muted">@errorMessage</p>
+                        </div>
+                        <div class="modal-footer border-0 justify-content-center">
+                            <button type="button" class="btn btn-outline-secondary" @onclick="CloseProfile">Đóng</button>
+                            <button type="button" class="btn btn-primary" @onclick="ShowUserProfile">
+                                <i class="bi bi-arrow-clockwise me-1"></i>Thử lại
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        }
+    </Authorized>
+    <NotAuthorized>
+        <a href="/MicrosoftIdentity/Account/SignIn" class="btn btn-primary btn-sm">
+            <i class="bi bi-box-arrow-in-right me-1"></i>Đăng nhập
+        </a>
+    </NotAuthorized>
+</AuthorizeView>
+
+@code {
+    private bool showProfile = false;
+    private bool isLoading = false;
+    private bool isExpanded = false;
+    private bool hasError = false;
+    private string errorMessage = string.Empty;
+    private UserProfile? userProfile;
+
+    private async Task ShowUserProfile()
+    {
+        isLoading = true;
+        isExpanded = false;
+        hasError = false;
+        errorMessage = string.Empty;
+        StateHasChanged();
+        
+        try
+        {
+            userProfile = await CurrentUserService.GetCurrentUserProfileAsync();
+            showProfile = true;
+        }
+        catch (Exception ex)
+        {
+            hasError = true;
+            errorMessage = "Không thể tải hồ sơ. Vui lòng thử lại sau.";
+            Console.WriteLine($"Error loading profile: {ex.Message}");
+        }
+        finally
+        {
+            isLoading = false;
+            StateHasChanged();
+        }
+    }
+
+    private void CloseProfile()
+    {
+        showProfile = false;
+        hasError = false;
+    }
+
+    private void ToggleExpand()
+    {
+        isExpanded = !isExpanded;
+    }
+
+    private bool HasWorkInfo() => userProfile != null && (
+        !string.IsNullOrEmpty(userProfile.JobTitle) ||
+        !string.IsNullOrEmpty(userProfile.Department) ||
+        !string.IsNullOrEmpty(userProfile.CompanyName) ||
+        !string.IsNullOrEmpty(userProfile.OfficeLocation) ||
+        !string.IsNullOrEmpty(userProfile.EmployeeId)
+    );
+
+    private bool HasContactInfo() => userProfile != null && (
+        !string.IsNullOrEmpty(userProfile.MobilePhone) ||
+        !string.IsNullOrEmpty(userProfile.BusinessPhones)
+    );
+
+    private bool HasLocationInfo() => userProfile != null && (
+        !string.IsNullOrEmpty(userProfile.City) ||
+        !string.IsNullOrEmpty(userProfile.State) ||
+        !string.IsNullOrEmpty(userProfile.Country) ||
+        !string.IsNullOrEmpty(userProfile.PostalCode) ||
+        !string.IsNullOrEmpty(userProfile.StreetAddress)
+    );
+
+    private bool HasAdditionalInfo() => HasContactInfo() || HasLocationInfo() || 
+        !string.IsNullOrEmpty(userProfile?.PreferredLanguage);
+}

@@ -1,0 +1,23 @@
+﻿@inherits LayoutComponentBase
+
+<div class="page">
+    @* Sidebar temporarily hidden per user request *@
+    <div class="sidebar d-none">
+        <NavMenu />
+    </div>
+
+    <main>
+        @* Top header removed - user menu integrated into ChatSidebar *@
+        @* See: histories/2026-01-11-journey.md *@
+
+        <article class="content ">
+            @Body
+        </article>
+    </main>
+</div>
+
+<div id="blazor-error-ui">
+    An unhandled error has occurred.
+    <a href="" class="reload">Reload</a>
+    <a class="dismiss">🗙</a>
+</div>

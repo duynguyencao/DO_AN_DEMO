@@ -1,0 +1,281 @@
+@*
+    ChatSidebar Component - ChatGPT-style dark sidebar
+    
+    Layout (ChatGPT mobile pattern):
+    1. TOP: New Chat button + close (mobile)
+    2. MIDDLE: Recent + Students (scrollable)
+    3. BOTTOM: User profile + dropdown (Info, Logout)
+    
+    Features:
+    - Dark theme (#212121)
+    - Mobile: Collapsible drawer with overlay
+    - Desktop: Always visible (260px)
+    
+    CSS variables: app.css (--sidebar-bg, --sidebar-text, etc.)
+    See: histories/2026-01-11-journey.md Part 5
+*@
+
+@using edu_mul_agents.ApplicationCore.Interfaces
+@using edu_mul_agents.ApplicationCore.Models
+@inject ICurrentUserService CurrentUserService
+@inject IStudentService StudentService
+@inject IJSRuntime JSRuntime
+
+@* Sidebar CSS *@
+<style>
+    /* ===== ChatGPT-Style Dark Sidebar ===== */
+    .chatgpt-sidebar {
+        background: var(--sidebar-bg, #212121);
+        color: var(--sidebar-text, #ececec);
+        width: var(--sidebar-width, 260px);
+        min-width: var(--sidebar-width, 260px);
+        transition: transform 0.3s ease;
+    }
+    
+    /* Mobile: Off-screen by default */
+    @@media (max-width: 767.98px) {
+        .chatgpt-sidebar {
+            position: fixed;
+            top: 0;
+            left: 0;
+            height: 100vh;
+            z-index: 1050;
+            transform: translateX(-100%);
+        }
+        .chatgpt-sidebar.open { transform: translateX(0); }
+        .sidebar-overlay {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(0,0,0,0.5);
+            z-index: 1040;
+        }
+        .sidebar-overlay.open { display: block; }
+    }
+    
+    /* Desktop: Always visible */
+    @@media (min-width: 768px) {
+        .chatgpt-sidebar { position: relative; transform: none; }
+    }
+    
+    /* Sidebar elements */
+    .sidebar-btn {
+        background: transparent;
+        border: 1px solid rgba(255,255,255,0.2);
+        color: var(--sidebar-text);
+        transition: background 0.2s;
+    }
+    .sidebar-btn:hover {
+        background: var(--sidebar-hover, #2a2a2a);
+        color: var(--sidebar-text);
+    }
+    .sidebar-item {
+        color: var(--sidebar-text);
+        background: transparent;
+        border: none;
+        transition: background 0.2s;
+    }
+    .sidebar-item:hover { background: var(--sidebar-hover, #2a2a2a); }
+    .sidebar-item.selected { background: var(--sidebar-hover, #2a2a2a); }
+    .sidebar-text-muted { color: var(--sidebar-text-muted, #8e8e8e); }
+    
+    /* Footer border */
+    .sidebar-footer { border-top: 1px solid rgba(255,255,255,0.1); }
+    
+    /* Dropdown dark theme */
+    .dropdown-menu-dark {
+        background: #343541;
+        border: 1px solid rgba(255,255,255,0.1);
+    }
+    .dropdown-menu-dark .dropdown-item {
+        color: var(--sidebar-text);
+    }
+    .dropdown-menu-dark .dropdown-item:hover {
+        background: var(--sidebar-hover);
+    }
+</style>
+
+@* Mobile overlay *@
+<div class="sidebar-overlay @(_isOpen ? "open" : "")" @onclick="CloseSidebar"></div>
+
+@* Sidebar *@
+<div class="chatgpt-sidebar d-flex flex-column h-100 @(_isOpen ? "open" : "")">
+    
+    @* TOP: New Chat + Close button *@
+    <div class="p-3 d-flex align-items-center gap-2">
+        <button class="sidebar-btn flex-fill d-flex align-items-center justify-content-center gap-2 py-2 rounded-2 small">
+            <i class="bi bi-plus-lg"></i>
+            <span>Cuộc trò chuyện mới</span>
+        </button>
+        <button class="btn btn-sm sidebar-btn d-md-none" @onclick="CloseSidebar" aria-label="Close sidebar">
+            <i class="bi bi-x-lg"></i>
+        </button>
+    </div>
+
+    @* MIDDLE: Scrollable content *@
+    <div class="flex-fill overflow-auto px-3">
+        @* Recent inquiries *@
+        <p class="sidebar-text-muted text-uppercase small mb-2" style="font-size: 0.65rem; letter-spacing: 0.1em;">
+            Gần đây
+        </p>
+        <button class="sidebar-item w-100 text-start px-3 py-2 rounded-2 mb-1 d-flex align-items-center gap-2">
+            <i class="bi bi-chat-left-text small"></i>
+            <span class="flex-fill text-truncate small">Bản ghi điểm danh</span>
+        </button>
+        <button class="sidebar-item w-100 text-start px-3 py-2 rounded-2 mb-1 d-flex align-items-center gap-2">
+            <i class="bi bi-cash-coin small"></i>
+            <span class="flex-fill text-truncate small">Số dư bữa trưa</span>
+        </button>
+
+        @* Students list *@
+        <p class="sidebar-text-muted text-uppercase small mb-2 mt-4" style="font-size: 0.65rem; letter-spacing: 0.1em;">
+            Học sinh của tôi
+        </p>
+
+        @if (isLoadingStudents)
+        {
+            <div class="text-center py-3">
+                <div class="spinner-border spinner-border-sm" style="color: var(--sidebar-text-muted);"></div>
+            </div>
+        }
+        else if (!students.Any())
+        {
+            <p class="sidebar-text-muted small text-center py-3">Không tìm thấy học sinh</p>
+        }
+        else
+        {
+            @foreach (var student in students)
+            {
+                var isSelected = selectedStudent?.Id == student.Id;
+                <button class="sidebar-item w-100 text-start px-3 py-2 rounded-2 mb-1 d-flex align-items-center gap-2 @(isSelected ? "selected" : "")"
+                        @onclick="@(() => OpenStudentProfile(student))">
+                    <div class="rounded-circle d-flex align-items-center justify-content-center flex-shrink-0" 
+                         style="width: 28px; height: 28px; background: @(isSelected ? "var(--accent)" : "rgba(255,255,255,0.1)");">
+                        <span class="small" style="font-size: 0.7rem;">@GetInitials(student.DisplayName)</span>
+                    </div>
+                    <span class="flex-fill text-truncate small">@student.DisplayName</span>
+                    @if (isSelected)
+                    {
+                        <i class="bi bi-check2 small" style="color: var(--accent);"></i>
+                    }
+                </button>
+            }
+        }
+    </div>
+
+    @* BOTTOM: User profile with dropdown (ChatGPT pattern) *@
+    <div class="sidebar-footer p-3">
+        <div class="dropdown dropup">
+            <button class="sidebar-item w-100 text-start p-2 rounded-2 d-flex align-items-center gap-2" 
+                    type="button" data-bs-toggle="dropdown" aria-expanded="false">
+                <div class="rounded-circle d-flex align-items-center justify-content-center flex-shrink-0" 
+                     style="width: 36px; height: 36px; background: var(--accent);">
+                    <span class="text-white fw-bold small">@GetInitials(currentUser?.DisplayName)</span>
+                </div>
+                <div class="flex-fill min-w-0">
+                    <p class="mb-0 fw-semibold small text-truncate">@(currentUser?.DisplayName ?? "Đang tải...")</p>
+                    <p class="mb-0 sidebar-text-muted text-truncate" style="font-size: 0.7rem;">@(currentUser?.Email ?? "")</p>
+                </div>
+                <i class="bi bi-three-dots sidebar-text-muted"></i>
+            </button>
+            <ul class="dropdown-menu dropdown-menu-dark w-100 mb-1">
+                <li>
+                    <button class="dropdown-item py-2" type="button" @onclick="OpenUserProfile">
+                        <i class="bi bi-info-circle me-2"></i>Hồ sơ
+                    </button>
+                </li>
+                <li><hr class="dropdown-divider" style="border-color: rgba(255,255,255,0.1);"></li>
+                <li>
+                    <a class="dropdown-item py-2" href="/MicrosoftIdentity/Account/SignOut">
+                        <i class="bi bi-box-arrow-right me-2"></i>Đăng xuất
+                    </a>
+                </li>
+            </ul>
+        </div>
+    </div>
+</div>
+
+@* Student profile modal *@
+<StudentProfileModal 
+    Student="@selectedStudent" 
+    IsVisible="@isModalVisible" 
+    OnClose="@CloseStudentProfile" />
+
+@* User profile modal *@
+<UserProfileModal 
+    User="@currentUser" 
+    IsVisible="@isUserProfileVisible" 
+    OnClose="@CloseUserProfile" />
+
+@code {
+    private UserProfile? currentUser;
+    private List<StudentProfile> students = new();
+    private StudentProfile? selectedStudent;
+    private bool isLoadingStudents = true;
+    private bool isModalVisible = false;
+    private bool isUserProfileVisible = false;
+    private bool _isOpen = false;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            currentUser = await CurrentUserService.GetCurrentUserProfileAsync();
+            if (currentUser != null)
+            {
+                students = await StudentService.GetStudentsForParentAsync(currentUser.Id);
+                if (students.Any()) selectedStudent = students[0];
+            }
+        }
+        catch { }
+        finally { isLoadingStudents = false; }
+    }
+
+    public void ToggleSidebar()
+    {
+        _isOpen = !_isOpen;
+        StateHasChanged();
+    }
+
+    private void CloseSidebar()
+    {
+        _isOpen = false;
+        StateHasChanged();
+    }
+
+    private void OpenStudentProfile(StudentProfile student)
+    {
+        selectedStudent = student;
+        isModalVisible = true;
+        CloseSidebar();
+    }
+
+    private void CloseStudentProfile() => isModalVisible = false;
+
+    private string GetInitials(string? name)
+    {
+        if (string.IsNullOrEmpty(name)) return "?";
+        var parts = name.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length >= 2) return $"{parts[0][0]}{parts[1][0]}".ToUpper();
+        if (parts.Length == 1) return parts[0][0].ToString().ToUpper();
+        return "?";
+    }
+
+    public void SelectStudentById(string studentId)
+    {
+        var student = students.FirstOrDefault(s => s.Id == studentId);
+        if (student != null)
+        {
+            selectedStudent = student;
+            StateHasChanged();
+        }
+    }
+
+    private void OpenUserProfile()
+    {
+        isUserProfileVisible = true;
+        CloseSidebar();
+    }
+
+    private void CloseUserProfile() => isUserProfileVisible = false;
+}

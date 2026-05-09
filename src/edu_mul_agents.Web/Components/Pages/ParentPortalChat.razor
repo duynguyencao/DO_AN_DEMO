@@ -1,0 +1,77 @@
+@page "/"
+@using Microsoft.AspNetCore.Authorization
+@attribute [Authorize]
+@*
+    Parent Portal Chat Page - Voice-First layout
+    
+    Features:
+    - Mobile: Hamburger menu to toggle sidebar drawer
+    - Desktop: Sidebar always visible
+    - VoiceMode shown directly (manual start via button in VoiceMode)
+    
+    Layout: Dark sidebar (260px) + White content area
+    See: histories/2026-01-12-journey.md - VoiceMode Manual Start
+*@
+
+<PageTitle>Cổng Phụ huynh - Trợ lý AI</PageTitle>
+
+@* ChatGPT-style layout: dark sidebar + white chat *@
+<div class="d-flex" style="height: 100vh; overflow: hidden;">
+    @* Sidebar - managed by ChatSidebar component *@
+    <ChatSidebar @ref="chatSidebarRef" />
+
+    @* Main content area *@
+    <div class="flex-fill d-flex flex-column" style="background: var(--chat-bg, #fff); min-width: 0;">
+        
+        @* Header with hamburger (mobile) *@
+        @* Voice button removed from header - main CTA is now fullscreen button below *@
+        @* See: histories/2026-01-12-journey.md - Voice-First UI Simplification *@
+        <div class="d-flex align-items-center gap-3 p-3 border-bottom" style="background: var(--chat-bg, #fff);">
+            @* Hamburger button - mobile only *@
+            <button class="btn btn-sm btn-light d-md-none" @onclick="ToggleSidebar" aria-label="Toggle menu">
+                <i class="bi bi-list" style="font-size: 1.25rem;"></i>
+            </button>
+            
+            <h1 class="h6 fw-bold mb-0 flex-fill">Trợ lý AI Trường học</h1>
+        </div>
+
+        @* Content area - VoiceMode handles its own start button *@
+        @* See: docs/04-agent-and-realtime.md for architecture *@
+        <div class="flex-fill overflow-hidden d-flex flex-column">
+            <VoiceMode OnEndCall="ExitVoiceMode" OnStudentChanged="HandleStudentChangedFromVoice" />
+        </div>
+    </div>
+</div>
+
+@code {
+    /// <summary>
+    /// Reference to sidebar for toggling and student selection.
+    /// </summary>
+    private ChatSidebar? chatSidebarRef;
+
+    /// <summary>
+    /// Toggles sidebar drawer on mobile.
+    /// </summary>
+    private void ToggleSidebar()
+    {
+        chatSidebarRef?.ToggleSidebar();
+    }
+
+    /// <summary>
+    /// Called when VoiceMode ends. Currently navigates nowhere (stays on page).
+    /// </summary>
+    private void ExitVoiceMode()
+    {
+        // VoiceMode handles its own start/stop internally
+        // This callback can be used for cleanup or navigation if needed
+    }
+
+    /// <summary>
+    /// Handler for VoiceMode.OnStudentChanged event.
+    /// Called when switch_student voice tool executes.
+    /// </summary>
+    private void HandleStudentChangedFromVoice((string Id, string Name) student)
+    {
+        chatSidebarRef?.SelectStudentById(student.Id);
+    }
+}

@@ -1,0 +1,10 @@
+@inject NavigationManager NavigationManager
+
+@code {
+    protected override void OnInitialized()
+    {
+        // Redirect non-parent user đến trang Access Denied
+        // forceLoad = true để full page redirect (không phải SPA navigation)
+        NavigationManager.NavigateTo("/access-denied", forceLoad: true);
+    }
+}

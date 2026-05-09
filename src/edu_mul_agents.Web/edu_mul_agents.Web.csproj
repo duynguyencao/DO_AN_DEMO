@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <ItemGroup>
+    <PackageReference Include="Markdig" Version="0.37.0" />
+    <PackageReference Include="Microsoft.Identity.Web" Version="2.21.1" />
+    <PackageReference Include="Microsoft.Identity.Web.UI" Version="2.21.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\edu_mul_agents.ApplicationCore\edu_mul_agents.ApplicationCore.csproj" />
+    <ProjectReference Include="..\edu_mul_agents.Infrastructure\edu_mul_agents.Infrastructure.csproj" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <!-- <TargetFramework>net8.0</TargetFramework> -->
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+
+  <PropertyGroup Condition=" '$(RunConfiguration)' == 'https' " />
+  <PropertyGroup Condition=" '$(RunConfiguration)' == 'http' " />
+</Project>

@@ -1,0 +1,36 @@
+@* 
+    ChatHeader Component - Displays agent status and action buttons
+    Fixed height header with responsive layout
+*@
+
+@* Enhanced header with Bootstrap Icons and better styling per docs/02-technology-decisions.md *@
+<div class="border-bottom bg-white p-3 d-flex align-items-center justify-content-between shadow-sm" style="height: 64px;">
+    @* Agent info section with professional Bootstrap Icon *@
+    <div class="d-flex align-items-center gap-3">
+        <div class="rounded-circle bg-gradient d-flex align-items-center justify-content-center shadow-sm" style="width: 44px; height: 44px; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);">
+            <span class="bi bi-mortarboard-fill text-white" style="font-size: 1.2rem;"></span>
+        </div>
+        <div>
+            <h6 class="mb-0 fw-bold text-dark lh-base" style="font-size: 1.1rem;">School AI Assistant</h6>
+            <p class="mb-0 small text-secondary fw-medium">
+                <span class="text-success me-1">●</span> Online • Context: <span class="text-primary fw-semibold">Alex Johnson</span>
+            </p>
+        </div>
+    </div>
+
+    @* Action buttons with Bootstrap Icons *@
+    <div class="d-flex align-items-center gap-2">
+        <button class="btn btn-sm btn-light rounded-circle d-flex align-items-center justify-content-center shadow-sm hover-shadow transition-all" style="width: 40px; height: 40px;" title="View Student Profile">
+            <span class="bi bi-person-fill text-secondary" style="font-size: 1.1rem;"></span>
+        </button>
+        <button class="btn btn-sm btn-light rounded-circle d-flex align-items-center justify-content-center shadow-sm hover-shadow transition-all" style="width: 40px; height: 40px;" title="Settings">
+            <span class="bi bi-gear-fill text-secondary" style="font-size: 1.1rem;"></span>
+        </button>
+    </div>
+</div>
+
+@code {
+    @* Component will receive agent status and context via parameters
+       Currently displays static data for prototype *@
+}
+

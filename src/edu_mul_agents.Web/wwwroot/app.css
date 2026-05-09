@@ -1,0 +1,106 @@
+/* 
+   Custom styles for edu_mul_agents.Web
+   Follows Bootstrap CSS framework per docs/02-technology-decisions.md
+   Adds animations and enhancements not provided by Bootstrap out-of-box
+   
+   ChatGPT-style theme: dark sidebar, monochrome chat
+   See: histories/2026-01-11-journey.md for design decisions
+*/
+
+/* ===== ChatGPT-Style Color System ===== */
+:root {
+    /* Sidebar (dark theme) */
+    --sidebar-bg: #212121;
+    --sidebar-hover: #2a2a2a;
+    --sidebar-text: #ececec;
+    --sidebar-text-muted: #8e8e8e;
+    
+    /* Chat area (light theme) */
+    --chat-bg: #ffffff;
+    --chat-bg-alt: #f7f7f8;
+    
+    /* Message bubbles */
+    --user-bubble: #343541;
+    --user-bubble-text: #ffffff;
+    --ai-bubble: #f7f7f8;
+    --ai-bubble-text: #000000;
+    
+    /* Text */
+    --text-primary: #000000;
+    --text-secondary: #6b6b6b;
+    
+    /* Accent (ChatGPT green) */
+    --accent: #10a37f;
+    --accent-hover: #0d8a6a;
+    
+    /* Sidebar width */
+    --sidebar-width: 260px;
+}
+
+/* Pulse animation for voice mode "Listening..." text */
+@keyframes pulse {
+    0%, 100% {
+        opacity: 1;
+    }
+    50% {
+        opacity: 0.5;
+    }
+}
+
+.animate-pulse {
+    animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
+
+/* Fade in animation for voice mode agent card */
+@keyframes fadeIn {
+    from {
+        opacity: 0;
+        transform: translateY(-10px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+/* Hover effects for buttons */
+.hover-shadow {
+    transition: box-shadow 0.2s ease-in-out, transform 0.2s ease-in-out;
+}
+
+.hover-shadow:hover {
+    box-shadow: 0 0.5rem 1rem rgba(0, 0, 0, 0.15) !important;
+    transform: translateY(-2px);
+}
+
+.hover-shadow:active {
+    transform: translateY(0);
+}
+
+/* Smooth transitions for all interactive elements */
+.transition-all {
+    transition: all 0.2s ease-in-out;
+}
+
+/* Custom scrollbar styling for better UX */
+.scrollbar-hide::-webkit-scrollbar {
+    display: none;
+}
+
+.scrollbar-hide {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+}
+
+/* Background utilities for image positioning */
+.bg-center {
+    background-position: center;
+}
+
+.bg-no-repeat {
+    background-repeat: no-repeat;
+}
+
+.bg-cover {
+    background-size: cover;
+}

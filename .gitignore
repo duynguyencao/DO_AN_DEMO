@@ -1,0 +1,76 @@
+# ================================================
+# .gitignore for edu-agents project
+# ================================================
+
+# ------------------------------------------------
+# .NET / Visual Studio
+# ------------------------------------------------
+bin/
+obj/
+.vs/
+*.user
+*.suo
+*.cache
+*.userosscache
+*.sln.docstates
+
+# Build results
+[Dd]ebug/
+[Rr]elease/
+[Bb]uild/
+[Oo]ut/
+x64/
+x86/
+
+# NuGet
+*.nupkg
+**/packages/
+project.lock.json
+project.fragment.lock.json
+
+# ------------------------------------------------
+# IDE
+# ------------------------------------------------
+.idea/
+*.swp
+*.swo
+*~
+
+# ------------------------------------------------
+# Logs and temp files
+# ------------------------------------------------
+*.log
+logs/
+*.tmp
+*.bak
+
+# ------------------------------------------------
+# OS generated
+# ------------------------------------------------
+.DS_Store
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+
+# ------------------------------------------------
+# Secrets and sensitive files
+# TODO: Migrate to Azure Key Vault for production
+# ------------------------------------------------
+appsettings.*.local.json
+secrets.json
+*.pfx
+*.key
+
+# ------------------------------------------------
+# POC folders (to be deleted after migration)
+# These are proof-of-concept implementations
+# ------------------------------------------------
+poc-edu-agents-dev-ngoc/
+
+# ------------------------------------------------
+# Publish outputs
+# ------------------------------------------------
+publish/
+**/PublishProfiles/
+
+global.json 

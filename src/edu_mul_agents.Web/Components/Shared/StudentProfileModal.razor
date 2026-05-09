@@ -1,0 +1,479 @@
+@*
+    StudentProfileModal - Modal hiển thị profile student và assignments.
+    Được mở khi parent click vào student trong sidebar.
+    
+    Tabs:
+    - Profile: Thông tin cơ bản student
+    - Assignments: Hierarchical view Class → Assignments → Grades
+    
+    Flow theo 11-education-graph-api.md:
+    - GetStudentClassesAsync() → danh sách lớp
+    - Expand class → GetClassTeachersAsync() + GetClassAssignmentsAsync()
+    - Click assignment → GetAssignmentGradeAsync()
+*@
+
+@using edu_mul_agents.ApplicationCore.Interfaces
+@using edu_mul_agents.ApplicationCore.Models
+@inject IStudentService StudentService
+@inject IJSRuntime JSRuntime
+
+@if (IsVisible && Student != null)
+{
+    @* Modal backdrop *@
+    <div class="modal-backdrop fade show" @onclick="Close"></div>
+    
+    @* Modal dialog *@
+    <div class="modal fade show d-block" tabindex="-1" role="dialog">
+        <div class="modal-dialog modal-dialog-centered modal-lg" role="document">
+            <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
+                
+                @* Modal header với monochrome theme *@
+                <div class="modal-header border-0 text-white py-4" 
+                     style="background-color: var(--sidebar-bg, #212121);">
+                    <div class="d-flex align-items-center gap-3">
+                        @* Avatar *@
+                        <div class="rounded-circle bg-white bg-opacity-25 d-flex align-items-center justify-content-center"
+                             style="width: 56px; height: 56px;">
+                            <span class="text-white fs-4 fw-bold">@GetInitials(Student.DisplayName)</span>
+                        </div>
+                        <div>
+                            <h5 class="modal-title mb-1 fw-bold">@Student.DisplayName</h5>
+                            <p class="mb-0 opacity-75 small">@Student.Email</p>
+                        </div>
+                    </div>
+                    <button type="button" class="btn-close btn-close-white" @onclick="Close"></button>
+                </div>
+                
+                @* Tabs navigation *@
+                <ul class="nav nav-tabs nav-fill border-0 bg-light">
+                    <li class="nav-item">
+                        <button class="nav-link border-0 py-3 @(activeTab == "profile" ? "active fw-semibold text-dark" : "text-secondary")"
+                                @onclick="@(() => activeTab = "profile")">
+                            <i class="bi bi-person me-2"></i>Hồ sơ
+                        </button>
+                    </li>
+                    <li class="nav-item">
+                        <button class="nav-link border-0 py-3 @(activeTab == "assignments" ? "active fw-semibold text-dark" : "text-secondary")"
+                                @onclick="@(() => activeTab = "assignments")">
+                            <i class="bi bi-list-task me-2"></i>Bài tập
+                            @if (classDataList.Any())
+                            {
+                                <span class="badge bg-secondary ms-1">@classDataList.Count classes</span>
+                            }
+                        </button>
+                    </li>
+                </ul>
+                
+                @* Modal body - Tab content *@
+                <div class="modal-body p-4" style="max-height: 60vh; overflow-y: auto;">
+                    @if (activeTab == "profile")
+                    {
+                        @* Profile tab content - unchanged *@
+                        <div class="row g-3">
+                            <div class="col-md-6">
+                                <div class="bg-light rounded-3 p-3">
+                                    <div class="text-secondary small mb-1">Tên hiển thị</div>
+                                    <div class="fw-medium">@Student.DisplayName</div>
+                                </div>
+                            </div>
+                            <div class="col-md-6">
+                                <div class="bg-light rounded-3 p-3">
+                                    <div class="text-secondary small mb-1">Email</div>
+                                    <div class="fw-medium">@(string.IsNullOrEmpty(Student.Email) ? "—" : Student.Email)</div>
+                                </div>
+                            </div>
+                            @if (!string.IsNullOrEmpty(Student.Grade))
+                            {
+                                <div class="col-md-6">
+                                    <div class="bg-light rounded-3 p-3">
+                                        <div class="text-secondary small mb-1">Lớp</div>
+                                        <div class="fw-medium">@Student.Grade</div>
+                                    </div>
+                                </div>
+                            }
+                            @if (!string.IsNullOrEmpty(Student.SchoolName))
+                            {
+                                <div class="col-md-6">
+                                    <div class="bg-light rounded-3 p-3">
+                                        <div class="text-secondary small mb-1">Trường</div>
+                                        <div class="fw-medium">@Student.SchoolName</div>
+                                    </div>
+                                </div>
+                            }
+                            @if (!string.IsNullOrEmpty(Student.MobilePhone))
+                            {
+                                <div class="col-md-6">
+                                    <div class="bg-light rounded-3 p-3">
+                                        <div class="text-secondary small mb-1">Điện thoại di động</div>
+                                        <div class="fw-medium">@Student.MobilePhone</div>
+                                    </div>
+                                </div>
+                            }
+                            @if (!string.IsNullOrEmpty(Student.ExternalId))
+                            {
+                                <div class="col-md-6">
+                                    <div class="bg-light rounded-3 p-3">
+                                        <div class="text-secondary small mb-1">ID học sinh</div>
+                                        <div class="fw-medium">@Student.ExternalId</div>
+                                    </div>
+                                </div>
+                            }
+                        </div>
+                    }
+                    else
+                    {
+                        @* Assignments tab - Hierarchical Class → Assignments *@
+                        @if (isLoadingClasses)
+                        {
+                            <div class="text-center py-5">
+                                <div class="spinner-border text-primary" role="status">
+                                    <span class="visually-hidden">Loading...</span>
+                                </div>
+                                <p class="text-muted mt-2">Đang tải danh sách lớp...</p>
+                            </div>
+                        }
+                        else if (!classDataList.Any())
+                        {
+                            <div class="text-center py-5">
+                                <i class="bi bi-journal-x text-muted" style="font-size: 3rem;"></i>
+                                <p class="text-muted mt-3">Không tìm thấy lớp học</p>
+                                <small class="text-muted">
+                                    Possibly: no classes in the system, or missing Education API permissions.
+                                </small>
+                            </div>
+                        }
+                        else
+                        {
+                            @* Accordion cho từng lớp *@
+                            <div class="accordion" id="classAccordion">
+                                @foreach (var classData in classDataList)
+                                {
+                                    <div class="accordion-item border rounded-3 mb-2">
+                                        @* Class header - click để expand *@
+                                        <h2 class="accordion-header">
+                                            <button class="accordion-button @(classData.IsExpanded ? "" : "collapsed") py-3"
+                                                    type="button"
+                                                    @onclick="@(() => ToggleClass(classData))">
+                                                <div class="d-flex align-items-center gap-2 flex-fill">
+                                                    <i class="bi bi-book text-primary"></i>
+                                                    <span class="fw-semibold">@classData.Class.DisplayName</span>
+                                                    @if (!string.IsNullOrEmpty(classData.Class.ClassCode))
+                                                    {
+                                                        <span class="badge bg-secondary">@classData.Class.ClassCode</span>
+                                                    }
+                                                </div>
+                                                @if (classData.Assignments != null)
+                                                {
+                                                    <span class="badge bg-primary me-3">@classData.Assignments.Count bài tập</span>
+                                                }
+                                            </button>
+                                        </h2>
+                                        
+                                        @* Class content (teachers + assignments) *@
+                                        @if (classData.IsExpanded)
+                                        {
+                                            <div class="accordion-collapse collapse show">
+                                                <div class="accordion-body pt-0">
+                                                    @if (classData.IsLoading)
+                                                    {
+                                                        <div class="text-center py-3">
+                                                            <div class="spinner-border spinner-border-sm text-primary"></div>
+                                                            <span class="ms-2 text-muted">Đang tải...</span>
+                                                        </div>
+                                                    }
+                                                    else
+                                                    {
+                                                        @* Teachers section *@
+                                                        @if (classData.Teachers.Any())
+                                                        {
+                                                            <div class="mb-3 p-2 bg-light rounded">
+                                                                <small class="text-muted">
+                                                                    <i class="bi bi-person-badge me-1"></i>Giáo viên:
+                                                                </small>
+                                                                @foreach (var teacher in classData.Teachers)
+                                                                {
+                                                                    <span class="badge bg-info text-dark ms-1">
+                                                                        @teacher.DisplayName
+                                                                    </span>
+                                                                }
+                                                            </div>
+                                                        }
+                                                        
+                                                        @* Assignments list *@
+                                                        @if (!classData.Assignments.Any())
+                                                        {
+                                                            <p class="text-muted text-center py-2 mb-0">
+                                                                <i class="bi bi-inbox me-1"></i>Chưa có bài tập
+                                                            </p>
+                                                        }
+                                                        else
+                                                        {
+                                                            <div class="list-group list-group-flush">
+                                                                @foreach (var item in classData.Assignments)
+                                                                {
+                                                                    <div class="list-group-item px-0 py-2 border-0 border-bottom">
+                                                                        <div class="d-flex justify-content-between align-items-start">
+                                                                            <div class="flex-fill">
+                                                                                <div class="d-flex align-items-center gap-2">
+                                                                                    @* Status icon *@
+                                                                                    @if (item.Grade?.Status == "returned")
+                                                                                    {
+                                                                                        <i class="bi bi-check-circle-fill text-success"></i>
+                                                                                    }
+                                                                                    else if (item.Grade?.Status == "submitted")
+                                                                                    {
+                                                                                        <i class="bi bi-clock-fill text-warning"></i>
+                                                                                    }
+                                                                                    else
+                                                                                    {
+                                                                                        <i class="bi bi-circle text-secondary"></i>
+                                                                                    }
+                                                                                    <span class="fw-medium">@item.Assignment.DisplayName</span>
+                                                                                </div>
+                                                                                @* Instructions preview *@
+                                                                                @if (!string.IsNullOrEmpty(item.Assignment.Instructions))
+                                                                                {
+                                                                                    <small class="text-muted d-block mt-1">
+                                                                                        @TruncateText(StripHtml(item.Assignment.Instructions), 80)
+                                                                                    </small>
+                                                                                }
+                                                                            </div>
+                                                                            <div class="text-end ms-3">
+                                                                                @* Grade display *@
+                                                                                @if (item.Grade?.Points.HasValue == true)
+                                                                                {
+                                                                                    <span class="badge bg-success">
+                                                                                        @item.Grade.Points / @(item.Grade.MaxPoints ?? 100)
+                                                                                    </span>
+                                                                                }
+                                                                                else if (item.Grade != null)
+                                                                                {
+                                                                                    <span class="badge bg-secondary">Chưa chấm</span>
+                                                                                }
+                                                                                @* Due date *@
+                                                                                @if (item.Assignment.DueDateTime.HasValue)
+                                                                                {
+                                                                                    <div class="small @(IsPastDue(item.Assignment.DueDateTime.Value) ? "text-danger" : "text-muted")">
+                                                                                        @item.Assignment.DueDateTime.Value.ToString("dd/MM/yyyy")
+                                                                                    </div>
+                                                                                }
+                                                                            </div>
+                                                                        </div>
+                                                                    </div>
+                                                                }
+                                                            </div>
+                                                        }
+                                                    }
+                                                </div>
+                                            </div>
+                                        }
+                                    </div>
+                                }
+                            </div>
+                        }
+                    }
+                </div>
+                
+                @* Modal footer *@
+                <div class="modal-footer border-0 bg-light">
+                    <button type="button" class="btn btn-outline-secondary" @onclick="Close">Đóng</button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    /// <summary>
+    /// Student profile để hiển thị trong modal.
+    /// </summary>
+    [Parameter]
+    public StudentProfile? Student { get; set; }
+    
+    /// <summary>
+    /// Control visibility của modal.
+    /// </summary>
+    [Parameter]
+    public bool IsVisible { get; set; }
+    
+    /// <summary>
+    /// Callback khi modal đóng.
+    /// </summary>
+    [Parameter]
+    public EventCallback OnClose { get; set; }
+    
+    private string activeTab = "profile";
+    private bool isLoadingClasses = false;
+    
+    /// <summary>
+    /// Danh sách lớp với teachers và assignments đã load.
+    /// </summary>
+    private List<ClassData> classDataList = new();
+    
+    /// <summary>
+    /// Data model cho mỗi lớp trong accordion.
+    /// </summary>
+    private class ClassData
+    {
+        public EducationClass Class { get; set; } = new();
+        public List<Teacher> Teachers { get; set; } = new();
+        public List<AssignmentWithGrade> Assignments { get; set; } = new();
+        public bool IsExpanded { get; set; } = false;
+        public bool IsLoading { get; set; } = false;
+        public bool IsLoaded { get; set; } = false;
+    }
+    
+    /// <summary>
+    /// Assignment kèm điểm của student.
+    /// </summary>
+    private class AssignmentWithGrade
+    {
+        public Assignment Assignment { get; set; } = new();
+        public AssignmentGrade? Grade { get; set; }
+    }
+    
+    protected override async Task OnParametersSetAsync()
+    {
+        // Load classes khi modal hiển thị với student mới
+        if (IsVisible && Student != null && !classDataList.Any())
+        {
+            await LoadClasses();
+        }
+    }
+    
+    /// <summary>
+    /// Load danh sách lớp của student.
+    /// API: GET /education/users/{id}/classes
+    /// </summary>
+    private async Task LoadClasses()
+    {
+        if (Student == null) return;
+        
+        isLoadingClasses = true;
+        StateHasChanged();
+        
+        try
+        {
+            var classes = await StudentService.GetStudentClassesAsync(Student.Id);
+            classDataList = classes.Select(c => new ClassData { Class = c }).ToList();
+        }
+        catch (Exception ex)
+        {
+            await JSRuntime.InvokeVoidAsync("console.error", 
+                $"[StudentProfileModal] Error loading classes: {ex.Message}");
+            classDataList = new();
+        }
+        finally
+        {
+            isLoadingClasses = false;
+            StateHasChanged();
+        }
+    }
+    
+    /// <summary>
+    /// Toggle expand/collapse cho một lớp.
+    /// Khi expand lần đầu, load teachers và assignments.
+    /// </summary>
+    private async Task ToggleClass(ClassData classData)
+    {
+        // Toggle state
+        classData.IsExpanded = !classData.IsExpanded;
+        
+        // Load data nếu chưa load
+        if (classData.IsExpanded && !classData.IsLoaded)
+        {
+            classData.IsLoading = true;
+            StateHasChanged();
+            
+            try
+            {
+                await JSRuntime.InvokeVoidAsync("console.log", 
+                    $"[ToggleClass] Loading data for class: {classData.Class.DisplayName} (ID: {classData.Class.Id})");
+                
+                // Load teachers và assignments song song
+                var teachersTask = StudentService.GetClassTeachersAsync(classData.Class.Id);
+                var assignmentsTask = StudentService.GetClassAssignmentsAsync(classData.Class.Id);
+                
+                await Task.WhenAll(teachersTask, assignmentsTask);
+                
+                classData.Teachers = await teachersTask;
+                var assignments = await assignmentsTask;
+                
+                await JSRuntime.InvokeVoidAsync("console.log", 
+                    $"[ToggleClass] Teachers: {classData.Teachers.Count}, Assignments: {assignments.Count}");
+                
+                // Load grade cho từng assignment
+                classData.Assignments = new List<AssignmentWithGrade>();
+                foreach (var assignment in assignments)
+                {
+                    AssignmentGrade? grade = null;
+                    if (Student != null)
+                    {
+                        grade = await StudentService.GetAssignmentGradeAsync(
+                            classData.Class.Id, assignment.Id, Student.Id);
+                        
+                        // LOG CHI TIẾT GRADE
+                        await JSRuntime.InvokeVoidAsync("console.log", 
+                            $"[ToggleClass] Assignment: {assignment.DisplayName}");
+                        await JSRuntime.InvokeVoidAsync("console.log", 
+                            $"  -> Grade: {(grade != null ? $"Status={grade.Status}, Points={grade.Points}, MaxPoints={grade.MaxPoints}" : "null")}");
+                    }
+                    classData.Assignments.Add(new AssignmentWithGrade 
+                    { 
+                        Assignment = assignment, 
+                        Grade = grade 
+                    });
+                }
+                
+                classData.IsLoaded = true;
+                
+                await JSRuntime.InvokeVoidAsync("console.log", 
+                    $"[ToggleClass] COMPLETE - Loaded {classData.Assignments.Count} assignments with grades");
+            }
+            catch (Exception ex)
+            {
+                await JSRuntime.InvokeVoidAsync("console.error", 
+                    $"[StudentProfileModal] Error loading class data: {ex.Message}");
+            }
+            finally
+            {
+                classData.IsLoading = false;
+                StateHasChanged();
+            }
+        }
+        else
+        {
+            StateHasChanged();
+        }
+    }
+    
+    private async Task Close()
+    {
+        // Reset state khi đóng
+        activeTab = "profile";
+        classDataList = new();
+        await OnClose.InvokeAsync();
+    }
+    
+    private string GetInitials(string name)
+    {
+        if (string.IsNullOrEmpty(name)) return "?";
+        var parts = name.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length >= 2) return $"{parts[0][0]}{parts[1][0]}".ToUpper();
+        if (parts.Length == 1) return parts[0][0].ToString().ToUpper();
+        return "?";
+    }
+    
+    private bool IsPastDue(DateTime dueDate) => dueDate < DateTime.Now;
+    
+    private string StripHtml(string html)
+    {
+        return System.Text.RegularExpressions.Regex.Replace(html, "<.*?>", "");
+    }
+    
+    private string TruncateText(string text, int maxLength)
+    {
+        if (string.IsNullOrEmpty(text) || text.Length <= maxLength) return text;
+        return text[..maxLength] + "...";
+    }
+}
